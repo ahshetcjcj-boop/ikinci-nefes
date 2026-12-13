@@ -198,14 +198,14 @@ nav a,nav button{font-weight:500}.btn{background:var(--ink);color:var(--bg);font
 </dialog>
 <section id="adminPage" class="wrap" hidden>
  <div id="deny">
- <p>Вход владельца магазина</p>
+ <p data-w="lhead">Вход владельца магазина</p>
  <form id="adminLogin" style="display:grid;gap:10px;max-width:360px;margin:18px 0">
   <label>Email<input name="email" type="email" autocomplete="username" required></label>
-  <label>Пароль<input name="password" type="password" autocomplete="current-password" required></label>
-  <button class="btn" type="submit">Войти</button><p id="loginMsg" role="status"></p>
+  <label><span data-w="pass">Пароль</span><input name="password" type="password" autocomplete="current-password" required></label>
+  <button class="btn" type="submit" id="lbtn" data-w="login">Войти</button><p id="loginMsg" role="status"></p>
  </form>
 </div><div id="abody" hidden>
- <button id="aclose" data-t="close"></button>
+ <button id="aclose" data-t="close"></button> <button id="aout" data-w="logout"></button>
  <h2 data-t="admin"></h2>
  <div id="stats" class="bar"></div>
  <h3 data-w="sale"></h3><form id="df"><label><span data-w="kind"></span><select name="cat"></select></label><label><span data-w="disc"></span><input name="pct" type="number" min="0" max="90" step="1" required></label><button class="btn" data-t="save"></button></form>
@@ -253,7 +253,9 @@ const S={dress:'M40 8q10 12 20 0l12 6-7 30 21 80H14l21-80-7-30z',coat:'M38 8l12 
 let P=[],db=null,assets=null,state='wait',editId=null,delId=null,user=null,orders=[],anim=true,admin=false;
 const SUPABASE_URL='https://oeqegjxxenorxsipydnb.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY='sb_publishable_gB3or92UA7ZBgm9rt6jlAg_wquqWmtf';
-const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);
+const ADMIN_UID='c0299085-204f-42e2-ad1d-a87a5f5b81cd';
+const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
+const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const $=s=>document.querySelector(s),art=k=>`<svg viewBox="0 0 100 140" aria-hidden="true"><path d="${S[k]}"/></svg>`;
 let L='az',F='all',cart=[];
 try{const v=localStorage.getItem('lang');if(T[v])L=v}catch(e){}
@@ -321,7 +323,8 @@ let links=[
  mk('help','Məxfilik','Конфиденциальность','Privacy policy','','Ad, telefon və ünvan yalnız sifarişi yerinə yetirmək üçün istifadə olunur.','Имя, телефон и адрес используются только для выполнения заказа.','Name, phone and address are used only to fulfil your order.'),
  mk('help','Şərtlər','Условия','Terms of service','','Hər məhsul tək nüsxədir. Sifariş satıcı təsdiq etdikdən sonra qüvvəyə minir.','Каждая вещь в одном экземпляре. Заказ действует после подтверждения продавцом.','Each item is one of a kind. An order stands once the seller confirms it.'),
  mk('company','Haqqımızda','О нас','About us','','İkinci Nəfəs: seçilmiş second hand geyimlər, Bakı.','İkinci Nəfəs: отобранная одежда секонд-хенд, Баку.','İkinci Nəfəs: selected second-hand clothing, Baku.')];
-let footReady=false,fEdit=-1,fDel=-1,checked=false;
+let footReady=false,fEdit=-1,fDel=-1,checked=false,productsFeed=null,ordersFeed=null,authSeq=0;
+const refreshOrders=()=>ordersFeed?.now();
 const safe=u=>/^(https:\/\/|#)/.test(u||''),tx=(o,k)=>o[k?k+L:L]||o[k?k+'az':'az']||'';
 function foot(){
  $('#cols').innerHTML=COLS.map(c=>{const list=links.map((l,i)=>[l,i]).filter(([l])=>l.c===c&&(c!=='social'||safe(l.url)));return list.length?`<div><h4>${w(c)}</h4>${list.map(([l,i])=>safe(l.url)?`<a href="${esc(l.url)}" ${l.url[0]==='#'?'':'target="_blank" rel="noopener"'}>${esc(tx(l))}</a>`:`<button data-info="${i}">${esc(tx(l))}</button>`).join('')}</div>`:''}).join('');
@@ -356,23 +359,23 @@ function drawOrders(){
  if(!admin)return;const t=T[L],n=orders.filter(o=>stOf(o)==='new').length,sold=P.filter(p=>p.sold).length;
  $('#adm').textContent=t.admin+(n?` (${n})`:'');
  $('#stats').innerHTML=[['total',P.length],['left',P.length-sold],['soldn',sold],['ordn',orders.length],['rev',orders.filter(o=>stOf(o)==='completed').reduce((a,o)=>a+(Number(o.total)||0),0)+' ₼']].map(([k,v])=>`<div><b>${v}</b><br>${w(k)}</div>`).join('');
- $('#olist').innerHTML=orders.length?orders.map(o=>{const k=esc(o.uid+'|'+o.at);return`<div class="row"><span><b>${esc(o.no||'')} ${esc(o.n)}</b>, ${esc(o.p)}<br>${w(o.m==='pickup'?'pickup':'delivery')} ${esc(o.a)}<br>${(o.items||[]).map(i=>`${esc(i.name)} (${esc(i.size)}) ${Number(i.price)||0} ₼`).join('<br>')}<br><b>${t.total}: ${Number(o.total)||0} ₼</b><br>${esc(new Date(o.at).toLocaleString('ru-RU'))}<br><select data-st="${k}" aria-label="status">${ST.map(x=>`<option value="${x}" ${x===stOf(o)?'selected':''}>${stName(x)}</option>`).join('')}</select><br><input data-note="${k}" placeholder="${w('note')}" aria-label="${w('note')}" maxlength="300" value="${esc(notes[o.uid+'_'+o.at])}"></span><button data-orm="${k}">${delId===o.uid+'|'+o.at?t.sure:t.remove}</button></div>`}).join(''):`<p>${t.noord}</p>`;
+ $('#olist').innerHTML=orders.length?orders.map(o=>{const k=esc(o.uid+'|'+o.at);return`<div class="row"><span><b>${esc(o.no||'')} ${esc(o.n)}</b>, ${esc(o.p)}<br>${w(o.m==='pickup'?'pickup':'delivery')} ${esc(o.a)}<br>${(o.items||[]).map(i=>`${esc(i.name)} (${esc(i.size)}) ${Number(i.price)||0} ₼`).join('<br>')}<br><b>${t.total}: ${Number(o.total)||0} ₼</b><br>${esc(new Date(o.at).toLocaleString('ru-RU'))}<br><select data-st="${k}" aria-label="status">${ST.map(x=>`<option value="${x}" ${x===stOf(o)?'selected':''}>${stName(x)}</option>`).join('')}</select><br><input data-note="${k}" placeholder="${w('note')}" aria-label="${w('note')}" maxlength="300" value="${esc(o.note)}"></span><button data-orm="${k}">${delId===o.uid+'|'+o.at?t.sure:t.remove}</button></div>`}).join(''):`<p>${t.noord}</p>`;
 }
 async function changeOrder(key,fn){
  const [uid,at]=key.split('|');
  try{
-  const {data,error}=await sb.from('orders').select('id,data').eq('data->>owner_uid',uid);
+  const {data:row,error}=await sb.from('orders').select('id,data').eq('id',uid).maybeSingle();
   if(error)throw error;
-  const row=(data||[]).find(x=>(x.data?.list||[]).some(o=>String(o.at)===at));
   if(!row)return;
   const list=(row.data.list||[]).flatMap(o=>String(o.at)===at?fn(o):[o]);
-  const r=await sb.from('orders').update({data:{...row.data,list}}).eq('id',row.id);if(r.error)throw r.error;
- }catch(x){$('#amsg').textContent=T[L].fail}
+  const r=list.length?await sb.from('orders').update({data:{...row.data,list}}).eq('id',row.id):await sb.from('orders').delete().eq('id',row.id);if(r.error)throw r.error;
+  await refreshOrders();
+ }catch(x){alertMsg(T[L].fail)}
 }
 async function setStatus(key,st){
  const o=orders.find(x=>x.uid+'|'+x.at===key);if(!o)return;const was=held(stOf(o)),now=held(st),items=(o.items||[]).map(i=>find(i.id)).filter(Boolean);
  if(now&&!was&&items.some(p=>p.sold)){alertMsg(w('dup'));drawOrders();return}
- try{if(now!==was)for(const p of items)await db.doc('products/'+p.id).update({sold:now});await changeOrder(key,x=>[{...x,st}])}catch(x){alertMsg(T[L].fail)}
+ try{if(now!==was)for(const p of items)await db.doc('products/'+p.id).update({sold:now});await changeOrder(key,x=>[{...x,st}]);await productsFeed?.now()}catch(x){alertMsg(T[L].fail)}
 }
 const alertMsg=m=>{$('#smsg').textContent=m;$('#smsg').scrollIntoView({block:'center'})};
 function checkout(){
@@ -384,11 +387,11 @@ const wa=text=>/^\d{9,15}$/.test(shop.wa||'')?`<a href="https://wa.me/${shop.wa}
 $('#order').addEventListener('change',checkout);
 document.addEventListener('change',e=>{const d=e.target.dataset;
  if(d.st)setStatus(d.st,e.target.value);
- if(d.note){const id=d.note.replace('|','_');db.doc('notes/'+id).set({text:e.target.value}).catch(()=>alertMsg(T[L].fail))}
+ if(d.note){const text=e.target.value.slice(0,300);changeOrder(d.note,x=>[{...x,note:text}])}
 });
 $('#sf').addEventListener('submit',async e=>{e.preventDefault();const f=e.target.elements;
  try{await db.doc('site/settings').set({wa:f.wa.value.replace(/\D/g,''),fee:f.fee.value,pick:f.pick.value.trim()});alertMsg(T[L].ok)}catch(x){alertMsg(T[L].fail)}});
-Object.assign(W,{nick:['Ləqəbiniz','Ваш никнейм','Your nickname'],posters:['Posterlər (öz və ya lisenziyalı foto)','Постеры (свои или лицензионные фото)','Posters (your own or licensed photos)'],access:['Admin əlavə etmək: Share menyusunda ona Editor hüququ verin.','Добавить админа: дайте ему права редактора в меню Share.','To add an admin, give them Editor access in the Share menu.'],p1:['Küçə ritmi','Ритм улиц','Street rhythm'],p2:['Vintage ruhu','Дух винтажа','Vintage soul'],p3:['Yeni gələnlər','Новинки','New in']});
+Object.assign(W,{nick:['Ləqəbiniz','Ваш никнейм','Your nickname'],posters:['Posterlər (öz və ya lisenziyalı foto)','Постеры (свои или лицензионные фото)','Posters (your own or licensed photos)'],access:['Yalnız səlahiyyətli admin hesabı mağazanı idarə edə bilər.','Управлять магазином может только авторизованный аккаунт администратора.','Only the authorised admin account can manage the store.'],lhead:['Mağaza sahibinin girişi','Вход владельца магазина','Store owner sign-in'],pass:['Şifrə','Пароль','Password'],login:['Daxil ol','Войти','Sign in'],logout:['Çıxış','Выйти','Sign out'],lwait:['Giriş yoxlanılır…','Проверяем вход…','Checking…'],lbad:['Daxil olmaq alınmadı. Email və şifrəni yoxlayın.','Не удалось войти. Проверь email и пароль.','Sign-in failed. Check your email and password.'],lnot:['Bu hesabın admin hüququ yoxdur.','У этого аккаунта нет прав администратора.','This account does not have admin access.'],p1:['Küçə ritmi','Ритм улиц','Street rhythm'],p2:['Vintage ruhu','Дух винтажа','Vintage soul'],p3:['Yeni gələnlər','Новинки','New in']});
 let art3={};
 function posters(){
  const fig=(bg,coat,leg,x,lean)=>`<svg viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="300" height="400" fill="${bg}"/><circle cx="${300-x}" cy="110" r="90" fill="#fff" opacity=".18"/><g transform="translate(${x} 40) rotate(${lean} 0 180)"><path d="M-22 205L-48 360h26L0 250l20 110h28L24 205z" fill="${leg}"/><path d="M-50 362h32v14h-44zM22 362h30l12 14H22z" fill="#111"/><path d="M-30 74L-62 96-84 190l18 6 30-72-8 96h90l-8-96 34 66 17-10-44-84-28-22z" fill="${coat}"/><path d="M-10 74L2 112 14 74z" fill="#fff"/><circle cy="46" r="23" fill="#b9795a"/><path d="M-25 44q2-34 30-28t18 30q-10-20-48-2z" fill="#141010"/><path d="M-15 45h13m7 0h13" stroke="#111" stroke-width="7"/></g></svg>`;
@@ -402,7 +405,7 @@ Object.assign(W,{disc:['Endirim, % (0 = yoxdur)','Скидка, % (0 = нет)',
 function priced(d){const n=Math.min(90,Math.max(0,Number(d.disc)||0)),raw={price:d.price,old:d.old};return n?{...d,raw,old:d.price,price:Math.round(d.price*(100-n))/100}:{...d,raw}}
 function saleForm(){const el=$('#df').elements.cat,v=el.value;el.innerHTML=`<option value="">${w('anyav')}</option>`+Object.keys(K).map(k=>`<option value="${k}">${w(k)}</option>`).join('');el.value=v}
 $('#df').addEventListener('submit',async e=>{e.preventDefault();const f=e.target.elements,n=Math.min(90,Math.max(0,Number(f.pct.value)||0));
- try{for(const p of P.filter(p=>!p.sold&&(!f.cat.value||kindOf(p)===f.cat.value)))await db.doc('products/'+p.id).update({disc:n});alertMsg(T[L].ok)}catch(x){alertMsg(T[L].fail)}});
+ try{for(const p of P.filter(p=>!p.sold&&(!f.cat.value||kindOf(p)===f.cat.value)))await db.doc('products/'+p.id).update({disc:n});await productsFeed?.now();alertMsg(T[L].ok)}catch(x){alertMsg(T[L].fail)}});
 const watch=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('seen');watch.unobserve(e.target)}}));
 function render(){
  const t=T[L];document.documentElement.lang=L;document.title=t.page;
@@ -428,7 +431,8 @@ $('#pf').addEventListener('submit',async e=>{
   if(f.photo.files[0])photo=(await assets.upload(f.photo.files[0])).url;
   const doc={name:{az:f.az.value.trim(),ru:f.ru.value.trim(),en:f.en.value.trim()},price:Number(f.price.value),disc:Number(f.disc.value)||0,cat:f.cat.value,brand:f.brand.value.trim(),kind:f.kind.value,size:f.size.value.trim(),cond:f.cond.value,old:Number(f.old.value)||0,desc:f.desc.value.trim(),meas:f.meas.value.trim(),flaw:f.flaw.value.trim(),sold:f.sold.checked,type:f.type.value,color:f.color.value,photo,order:old?.order??Date.now()};
   await db.doc('products/'+(id||'p'+Date.now())).set(doc);
-  clearForm();$('#amsg').textContent=T[L].ok;
+  if(old?.photo&&old.photo!==photo)await assets.remove(old.photo);
+  clearForm();$('#amsg').textContent=T[L].ok;await productsFeed?.now();
  }catch(x){$('#amsg').textContent=T[L].fail}
  $('#save').disabled=false;
 });
@@ -457,42 +461,60 @@ function makeDb(){
    if(r?.error)throw r.error;
   },
   async update(value){const [group,...rest]=path.split('/'),id=rest.join('/');if(group==='products'){const old=await this.get();await this.set({...old.data(),...value});}else if(group==='orders'){const old=await this.get();await this.set({...old.data(),...value});}},
-  async delete(){const [group,...rest]=path.split('/'),id=rest.join('/');let r;if(group==='products')r=await sb.from('products').delete().eq('id',id);else if(group==='site')r=await sb.from('site_content').delete().eq('key',id);if(r?.error)throw r.error;},
+  async delete(){const [group,...rest]=path.split('/'),id=rest.join('/');let r;if(group==='products'){const old=await this.get();r=await sb.from('products').delete().eq('id',id);if(!r.error)await assets.remove(old.data().photo)}else if(group==='site')r=await sb.from('site_content').delete().eq('key',id);if(r?.error)throw r.error;},
   onSnapshot(callback,errorCb){const [group,...rest]=path.split('/'),id=rest.join('/');let active=true;
-   const read=async()=>{try{const d=await this.get();if(active)callback({exists:d.exists,data:d.data,metadata:{fromCache:false}})}catch(e){errorCb?.(e)}};
+   let last;const read=async()=>{try{const d=await this.get(),v=[d.exists,d.data()];if(active&&!same(v,last)){last=v;callback({exists:d.exists,data:d.data,metadata:{fromCache:false}})}}catch(e){errorCb?.(e)}};
    read();const timer=setInterval(read,5000);return()=>{active=false;clearInterval(timer)};
   }
  });
- const collection=(group)=>({onSnapshot(callback,errorCb){let active=true;const read=async()=>{try{let rows=[];
+ const collection=(group)=>({onSnapshot(callback,errorCb){let active=true,last;const read=async()=>{try{let rows=[];
   if(group==='products'){const r=await sb.from('products').select('id,data').order('created_at',{ascending:true});if(r.error)throw r.error;rows=(r.data||[]).map(x=>({id:x.id,data:x.data}));}
-  else if(group==='orders'){const r=await sb.from('orders').select('id,data').order('created_at',{ascending:false});if(r.error)throw r.error;rows=(r.data||[]).map(x=>({id:x.data.owner_uid,data:x.data}));}
+  else if(group==='orders'){const r=await sb.from('orders').select('id,data').order('created_at',{ascending:false});if(r.error)throw r.error;rows=(r.data||[]).map(x=>({id:x.id,data:x.data}));}
   else if(group==='notes'){const r=await sb.from('site_content').select('key,content').like('key','note_%');if(r.error)throw r.error;rows=(r.data||[]).map(x=>({id:x.key.replace(/^note_/,''),data:x.content}));}
   else if(group==='admins'){const r=await sb.from('site_content').select('key,content').like('key','admin_nick_%');if(r.error)throw r.error;rows=(r.data||[]).map(x=>({id:x.key.replace(/^admin_nick_/,''),data:x.content}));}
-  if(active)callback(snap(rows));
- }catch(e){errorCb?.(e)}};read();const timer=setInterval(read,5000);return()=>{active=false;clearInterval(timer)}}});
+  if(active&&!same(rows,last)){last=rows;callback(snap(rows))}
+ }catch(e){errorCb?.(e)}};read();const timer=setInterval(read,5000);return Object.assign(()=>{active=false;clearInterval(timer)},{now:()=>{last=null;return read()}})}});
  return{doc,collection};
 }
 async function start(){
- db=makeDb();assets={upload:async(file)=>{const ext=(file.name.split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,'');const path=`${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;const {error}=await sb.storage.from('product-images').upload(path,file,{upsert:true,contentType:file.type||'image/jpeg'});if(error)throw error;const {data}=sb.storage.from('product-images').getPublicUrl(path);return{url:data.publicUrl}}};
- const loadProducts=()=>db.collection('products').onSnapshot(q=>{P=q.docs.map(d=>priced({...d.data(),id:d.id})).sort((a,b)=>(a.order||0)-(b.order||0));state='ok';grid();if(admin)drawOrders()},()=>{state='fail';grid()});
+ db=makeDb();assets={upload:async(file)=>{const ext=(file.name.split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,'');const path=`${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;const {error}=await sb.storage.from('product-images').upload(path,file,{upsert:true,contentType:file.type||'image/jpeg'});if(error)throw error;const {data}=sb.storage.from('product-images').getPublicUrl(path);return{url:data.publicUrl}},remove:async(url)=>{const m=String(url||'').match(/\/storage\/v1\/object\/public\/product-images\/(.+)$/);if(m)await sb.storage.from('product-images').remove([decodeURIComponent(m[1])])}};
+ const loadProducts=()=>productsFeed=db.collection('products').onSnapshot(q=>{P=q.docs.map(d=>priced({...d.data(),id:d.id})).sort((a,b)=>(a.order||0)-(b.order||0));state='ok';grid();if(admin)drawOrders()},()=>{state='fail';grid()});
  loadProducts();
  db.doc('site/settings').onSnapshot(d=>{shop=d.data()||{};const f=$('#sf').elements;for(const k of ['wa','fee','pick'])f[k].value=shop[k]??'';checkout()},()=>{});
  db.doc('site/posters').onSnapshot(d=>{art3=d.data()||{};posters()},()=>{});
  db.doc('site/footer').onSnapshot(d=>{if(d.exists)links=d.data().links||[];footReady=true;$('#fsave').disabled=false;fEdit=fDel=-1;foot()},()=>{$('#fmsg').textContent=T[L].fail});
- const {data:{session}}=await sb.auth.getSession();
- if(session)await checkAdmin(session.user);
- sb.auth.onAuthStateChange(async(_event,session)=>{if(session)await checkAdmin(session.user);else{admin=false;user=null;$('#abody').hidden=true;$('#deny').hidden=false;$('#adm').hidden=true;route()}});
+ // The callback must stay synchronous: awaiting Supabase calls inside onAuthStateChange
+ // deadlocks the auth lock, so signInWithPassword never resolves. Defer the work instead.
+ sb.auth.onAuthStateChange((event,session)=>{
+  if(event==='TOKEN_REFRESHED'&&admin)return;
+  setTimeout(()=>session?checkAdmin(session.user):dropAdmin(),0);
+ });
  checked=true;route();
 }
-async function checkAdmin(authUser){
- user={id:async()=>authUser.id};
- const {data,error}=await sb.from('admin_users').select('user_id').eq('user_id',authUser.id).maybeSingle();
- admin=!error&&!!data;
- $('#adm').hidden=!admin;$('#abody').hidden=!admin;$('#deny').hidden=admin;
- if(admin){db.collection('orders').onSnapshot(q=>{orders=q.docs.flatMap(d=>(d.data().list||[]).map(o=>({...o,uid:d.id}))).sort((a,b)=>b.at-a.at);drawOrders()},()=>{$('#amsg').textContent=T[L].fail});drawOrders();$('#pf').elements.photo.disabled=false;}
- route();
+function dropAdmin(){
+ authSeq++;admin=false;user=null;orders=[];ordersFeed?.();ordersFeed=null;
+ $('#abody').hidden=true;$('#deny').hidden=false;$('#adm').hidden=true;route();
 }
-$('#adminLogin').addEventListener('submit',async e=>{e.preventDefault();const f=e.target.elements;$('#loginMsg').textContent='Проверяем вход…';const {error}=await sb.auth.signInWithPassword({email:f.email.value.trim(),password:f.password.value});$('#loginMsg').textContent=error?'Не удалось войти. Проверь email и пароль.':'';});
+async function checkAdmin(authUser){
+ const seq=++authSeq;let ok=false;
+ if(authUser?.id===ADMIN_UID){
+  try{const {data,error}=await sb.from('admin_users').select('user_id').eq('user_id',authUser.id).maybeSingle();ok=!error&&!!data}catch(x){ok=false}
+ }
+ if(seq!==authSeq)return;
+ if(!ok){dropAdmin();if(location.hash==='#admin')$('#loginMsg').textContent=w('lnot');return}
+ user={id:async()=>authUser.id};
+ const was=admin;admin=true;
+ $('#adm').hidden=false;$('#abody').hidden=false;$('#deny').hidden=true;$('#loginMsg').textContent='';
+ if(!ordersFeed)ordersFeed=db.collection('orders').onSnapshot(q=>{orders=q.docs.flatMap(d=>(d.data().list||[]).map(o=>({...o,uid:d.id}))).sort((a,b)=>b.at-a.at);drawOrders()},()=>{$('#amsg').textContent=T[L].fail});
+ $('#pf').elements.photo.disabled=false;
+ if(!was)grid();drawOrders();route();
+}
+$('#adminLogin').addEventListener('submit',async e=>{e.preventDefault();const f=e.target.elements,btn=$('#lbtn');btn.disabled=true;$('#loginMsg').textContent=w('lwait');
+ try{const {error}=await sb.auth.signInWithPassword({email:f.email.value.trim(),password:f.password.value});
+  if(error)$('#loginMsg').textContent=w('lbad');else f.password.value='';
+ }catch(x){$('#loginMsg').textContent=w('lbad')}
+ btn.disabled=false;
+});
 $('#heroArt').innerHTML=art('dress');$('#bw').innerHTML=art('coat');$('#bm').innerHTML=art('shirt');
 const menu=on=>{$('#nav').classList.toggle('open',on);$('#menu').setAttribute('aria-expanded',on);$('#menu').setAttribute('aria-label','Menu')};menu(false);
 $('#nav').addEventListener('click',e=>{if(e.target.closest('a,button'))menu(false)});
@@ -512,13 +534,14 @@ document.addEventListener('click',e=>{
  if(b.id==='pclose')$('#pd').close();
  if(d.del){cart.splice(+d.del,1);bag()}
  if(d.edit){const p=find(d.edit),f=$('#pf').elements;clearForm();editId=p.id;for(const k of ['az','ru','en'])f[k].value=p.name?.[k]||'';f.price.value=p.raw.price;f.disc.value=p.disc||'';f.cat.value=p.cat;f.type.value=p.type;f.color.value=p.color;for(const k of ['brand','size','desc','meas','flaw'])f[k].value=p[k]||'';f.kind.value=kindOf(p);f.cond.value=p.cond||'good';f.old.value=p.raw.old||'';f.sold.checked=!!p.sold;$('#pf').scrollIntoView()}
- if(d.rm){if(delId===d.rm){delId=null;db.doc('products/'+d.rm).delete().catch(()=>$('#amsg').textContent=T[L].fail)}else delId=d.rm;grid()}
+ if(d.rm){if(delId===d.rm){delId=null;db.doc('products/'+d.rm).delete().then(()=>productsFeed?.now()).catch(()=>$('#amsg').textContent=T[L].fail)}else delId=d.rm;grid()}
  if(b.id==='adm')location.hash='admin';
  if(d.info){const l=links[d.info];$('#ititle').textContent=tx(l);$('#itext').textContent=tx(l,'t');$('#info').showModal()}
  if(b.id==='iclose')$('#info').close();
  if(d.fe){fEdit=+d.fe;const f=$('#ff').elements;for(const k of FK)f[k].value=links[fEdit][k]||'';$('#ff').scrollIntoView()}
  if(d.fd&&footReady){if(fDel===+d.fd){const n=links.filter((_,i)=>i!==fDel);fDel=-1;saveLinks(n)}else fDel=+d.fd;foot()}
  if(b.id==='aclose')location.hash='shop';
+ if(b.id==='aout')sb.auth.signOut().catch(()=>{}).finally(dropAdmin);
  if(b.id==='open')$('#cart').showModal();
  if(b.id==='close')$('#cart').close();
 });
